@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Tiered retry topics, dead-letter routing, per-key ordering and Prometheus metrics for Kafka consumers.
 - Initial project structure from the factory utility template.
