@@ -2,28 +2,27 @@
 
 ## Purpose
 
-`github.com/Trysac/u1402-go-kafka-retry-topics` is a small, dependency-free Go library: Kafka consumer with tiered retry topics of growing delay, a dead-letter topic, per-key ordering and Prometheus metrics
+`github.com/Trysac/u1402-go-kafka-retry-topics` is a Go library for Kafka consumers. It provides tiered retry topics with growing delay, a dead-letter topic, per-key ordering and Prometheus metrics. It depends on an abstract Broker interface; an in-memory fake implements it.
 
 ## Shape
 
 ```text
 caller code --> package gokafkaretrytopics (repository root)
                     |
-                    +-- pure functions, no I/O, no global mutable state
-                    +-- internal/ (optional private helpers)
+                    +-- Pipeline: Handle(Message) classifies failures and routes messages
+                    +-- Broker interface, with an in-memory fake
+                    +-- Metrics: Prometheus collectors and Handler()
 ```
 
-- **Public API**: every exported identifier of the root package. Unexported identifiers and
-  `internal/` packages may change without a major version.
-- **Errors**: invalid input returns an error; exported sentinel errors (such as `ErrBlank`) let
-  callers branch with `errors.Is`. The library never panics on input, prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept an interface (`io.Reader` or a small
-  custom one) instead of opening resources, and record the choice in an ADR.
+- **Public API**: the exported identifiers of the root package (`New`, `Config`, `Pipeline`, `Message`, `Metrics`). Unexported identifiers may change without a major version.
+- **Failure routing**: handler failures are classified as transient or permanent. Transient failures go to the next retry tier; permanent failures go to the dead-letter topic with error headers.
+- **Ordering**: a key with a message in a retry tier holds back its later messages.
+- **Offsets**: the caller commits an offset only after `Handle` returns nil, which happens after the message is handled or re-published.
+- **Errors**: invalid input and publish failures are returned as errors. The library does not panic on input.
 
-## Quality contract
+## Not included
 
-`scripts/check` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+The franz-go adapter and the real-Kafka mode selected by `KAFKA_BROKERS` are not implemented. Only the in-memory fake Broker is available.
 
 ## Decisions
 
