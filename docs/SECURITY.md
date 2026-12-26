@@ -2,22 +2,24 @@
 
 ## Threat model
 
-`github.com/Trysac/u1402-go-kafka-retry-topics` is a pure library without I/O. The main risks are:
+`github.com/Trysac/u1402-go-kafka-retry-topics` is a library. It has no network listener of its own; the Prometheus `Handler()` is an `http.Handler` that the caller mounts.
 
-- **Supply chain**: a compromised dependency or CI action. Mitigation: standard library only,
-  `go.sum` verification, `govulncheck` in the local gates, Dependabot weekly updates, actions
-  pinned by commit SHA, minimal workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: disabled TLS verification, weak crypto, command injection. Mitigation: a
-  `security` gate (gosec, high severity fails, `#nosec` ignored); fix the code instead of silencing
-  it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and return
-  explicit errors; never use `unsafe` or `os/exec` with untrusted data.
+### Defended
+
+- **Invalid input**: invalid configuration and publish failures are returned as errors; the library does not panic.
+- **Lost messages**: offsets are committed by the caller only after `Handle` returns nil, so a crash between publish and commit leads to redelivery rather than loss.
+- **Per-key reordering**: later messages of a key are held back while an earlier one is in a retry tier.
+- **Supply chain**: dependencies are limited to the Go standard library, `github.com/prometheus/client_golang` and `github.com/twmb/franz-go`, verified through `go.sum`.
+
+### Not defended
+
+- **Metrics endpoint access**: `Metrics.Handler()` has no authentication or access control; the caller must restrict who can reach `/metrics`.
+- **Payload content**: message keys, values and error headers are passed through unchanged; the library does not inspect, sanitize or limit their size. Error text placed in headers may expose internal details.
+- **Broker security**: TLS, SASL and authorization for Kafka are not handled, because the Kafka adapter is not implemented.
+- **Handler behavior**: a handler that hangs or crashes is not isolated by the library.
 
 ## Publishing
 
-Releases are git tags served through the Go module proxy and checksum database. No registry token
-is stored in the repository.
+Releases are git tags served through the Go module proxy and checksum database. No registry token is stored in the repository.
 
 To report a vulnerability, see [SECURITY.md](../SECURITY.md).
